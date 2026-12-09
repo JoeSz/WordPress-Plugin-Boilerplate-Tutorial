@@ -6,7 +6,10 @@ This is a tutorial plugin with examples. I created some tutorials to help with m
 
 More will come... ;)
 
-LAST CHANGE: 2020-07-02
+LAST CHANGE: 2026-11-17
+
+> **Requires the [Exopite Simple Options Framework](https://github.com/JoeSz/Exopite-Simple-Options-Framework) plugin** for the options page and the metabox examples. Install and activate it first (the plugin header has `Requires Plugins: exopite-simple-options`, so WordPress 6.5+ will not activate this plugin without it). The framework is no longer bundled in this plugin.<br />
+> Documentation of the framework: https://joesz.github.io/Exopite-Simple-Options-Framework/
 
 ---
 
@@ -14,7 +17,7 @@ LAST CHANGE: 2020-07-02
 
 ---
 
-Get the WordPress Plugin Boilderplate from here: https://github.com/DevinVinson/WordPress-Plugin-Boilerplate <br />
+Get the WordPress Plugin Boilerplate from here: https://github.com/DevinVinson/WordPress-Plugin-Boilerplate <br />
 Github link for the WordPress Plugin Boilerplate Generator: https://github.com/Tmeister/wppb-gen-site <br />
 Generate your personalized plugin: [Plugin Boilerplate Generator](https://wppb.me/)
 
@@ -46,6 +49,8 @@ Generate your personalized plugin: [Plugin Boilerplate Generator](https://wppb.m
   * insert post and post meta,
   * upload file and add to meta and/or WordPress Media
 * Run code on plugin upgrade
+* Register a **REST endpoint**
+* Keep plugin instances for later use with a **plugin registry** (`plugin_registry.php`: add, get, has, list_keys)
 
 Check out the `/plugin-name/tutorials/`.
 
@@ -78,9 +83,12 @@ The WordPress Plugin Boilerplate includes the following files:
 
 ## Installation
 
-The Boilerplate can be installed directly into your plugins folder "as-is". You will want to rename it and the classes inside of it to fit your needs.
+1. Install and activate the [Exopite Simple Options Framework](https://github.com/JoeSz/Exopite-Simple-Options-Framework) plugin (copy its `exopite-simple-options` folder to `wp-content/plugins/`).
+2. Copy the `plugin-name` folder to `wp-content/plugins/` and activate "Plugin Name".
 
-Note that this will activate the source code of the Boilerplate, but because the Boilerplate has no real functionality no menu items, meta boxes, or custom post types will be added.
+The active plugin adds some working examples: an options page and a metabox made with the framework, a custom post type `test` with own list columns, and an admin notice after an update. The other topics (shortcodes, AJAX and POST callbacks, REST endpoint, custom tables ...) are code examples in `plugin-name/tutorials/` to copy into your plugin. You will want to rename the folder and the classes inside of it to fit your needs, and delete the tutorials you do not use.
+
+Without the framework plugin the options page and the metabox are not added; administrators see a notice with a link to the framework.
 
 ## Tutorial files
 
@@ -108,7 +116,12 @@ Tutorial files
 * `tutorials/register_a_shortcode_in_plugin.php`
 * `tutorials/register_and_use_custom_tables_in_datebase.php`
 * `tutorials/register_post_callback_without_ajax.php`
+* `tutorials/register_rest_endpoint.php`
 * `tutorials/run_code_on_plugin_upgrade_and_admin_notice.php`
+
+Plugin registry
+
+* `plugin_registry.php` - saves plugin instances for later use (also from other plugins and themes)
 
 Template File Loaders in Plugins
 
@@ -119,10 +132,15 @@ Tutorial: https://pippinsplugins.com/template-file-loaders-plugins/
 
 * `includes/libraries/class-gamajo-template-loader.php`
 * `includes/libraries/class-custom-template-loader.php`
-* `includes/libraries/class-exopite-template.class.php`
+* `includes/libraries/class-exopite-template.php`
 * `templates/partial.html`
 * `templates/archive-custom-post-type.php`
 * `templates/content-custom-post-type.php`
+
+Helper classes (without the options framework)
+
+* `includes/libraries/class-exopite-meta-boxes.php` - simple metabox field creator (content, hidden, text, gallery ...)
+* `includes/libraries/class-exopite-post-types.php` - register custom post types and taxonomies
 
 ## WordPress.org Preparation
 
@@ -196,6 +214,29 @@ If you’re interested in writing any documentation or creating tutorials please
 CHANGELOG
 ---------
 
+= 2026-11-17 =
+* Use the Exopite Simple Options Framework plugin (`Requires Plugins: exopite-simple-options`) instead of a bundled copy; notice with a link to the framework if it is missing
+* Update the options page and metabox tutorials for the framework plugin
+
+= 2026-10-07 / 2025-06-06 =
+* Plugin registry: add `list_keys()` and some optimizations
+* Fix typos
+
+= 2023-07-24 =
+* Add tutorial: register a REST endpoint
+
+= 2021 =
+* Add a simple admin notice after a plugin update
+* Simple metabox field creator: field classes, full width without title, callback for content fields, multiple select (Chosen), styles and checks
+* Add info for a plugin options page under a custom post type
+* Add some constants, update the AJAX and custom table tutorials, fix typos in file names and comments
+
+= 2020-09-16 to 2020-11-27 =
+* Add textarea example field, comments
+* Simple metabox field creator: WebP images, fix missing post id
+* Create the options on `admin_menu` instead of `init` (#30)
+* Add SUPPORT/UPDATES/CONTRIBUTIONS
+
 = 2020-07-02 =
 * Add tutorial: How to access plugin and it's methods later from inside and outside of the plugin (e.g.: from theme or template file) with a Singleton class
 
@@ -231,7 +272,7 @@ CHANGELOG
 SUPPORT/UPDATES/CONTRIBUTIONS
 -----------------------------
 
-If you use my program(s), I would **greatly appreciate it if you kindly give me some suggestions/feedback**. If you solve some issue or fix some bugs or add a new feature, please share with me or mke a pull request. (But I don't have to agree with you or necessarily follow your advice.)<br/>
+If you use my program(s), I would **greatly appreciate it if you kindly give me some suggestions/feedback**. If you solve some issue or fix some bugs or add a new feature, please share with me or make a pull request. (But I don't have to agree with you or necessarily follow your advice.)<br/>
 **Before open an issue** please read the readme (if any :) ), use google and your brain to try to solve the issue by yourself. After all, Github is for developers.<br/>
 My **updates will be irregular**, because if the current stage of the program fulfills all of my needs or I do not encounter any bugs, then I have nothing to do.<br/>
 **I provide no support.** I wrote these programs for myself. For fun. For free. In my free time. It does not have to work for everyone. However, that does not mean that I do not want to help.<br/>
