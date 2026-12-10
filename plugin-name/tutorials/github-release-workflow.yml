@@ -1,0 +1,54 @@
+# Example: copy to .github/workflows/release.yml of YOUR plugin repository and change SLUG, MAIN
+# and NOTES_FILE below (see github_updater_for_plugin.php). Not active in this tutorial repository.
+#
+# Creates the GitHub release of a new version: on every push it reads the version from the
+# header of plugin-name/plugin-name.php. If there is no release with that version yet, it builds plugin-name.zip
+# (the folder plugin-name/, like `git archive`) and publishes the release; the notes come from the
+# changelog section of that version in plugin-name/README.txt. The WordPress updater of the
+# plugin downloads this zip. Nothing happens when the version did not change.
+name: Release
+
+on:
+  push:
+    branches: [ master, main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Release the version of the plugin if it is new
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SLUG: plugin-name
+          MAIN: plugin-name/plugin-name.php
+          NOTES_FILE: plugin-name/README.txt
+        run: |
+          set -euo pipefail
+          VERSION=$(grep -m1 -E '^[[:space:]]*\*?[[:space:]]*Version:' "$MAIN" | sed -E 's/.*Version:[[:space:]]*//' | tr -d '\r' | tr -d '[:space:]')
+          if [ -z "$VERSION" ]; then
+            echo "No version in $MAIN"
+            exit 1
+          fi
+          if gh release view "$VERSION" > /dev/null 2>&1; then
+            echo "Release $VERSION exists, nothing to do."
+            exit 0
+          fi
+          git archive --format=zip -o "$SLUG.zip" HEAD "$SLUG"
+          NOTES=""
+          if [ -f "$NOTES_FILE" ]; then
+            # The section "= <version> ..." after the changelog heading (an upgrade notice above uses the same form).
+            NOTES=$(tr -d '\r' < "$NOTES_FILE" | awk -v v="$VERSION" '/^(== ?Changelog ?==|CHANGELOG|#+ Changelog)/ { c = 1 } c && f && /^= ?[0-9]/ { exit } c && f { print } c && index($0, "= " v) == 1 { f = 1 }')
+            if [ -z "$NOTES" ]; then
+              NOTES=$(tr -d '\r' < "$NOTES_FILE" | awk -v v="$VERSION" 'f && /^= ?[0-9]/ { exit } f { print } index($0, "= " v) == 1 { f = 1 }')
+            fi
+          fi
+          if [ -z "$NOTES" ]; then
+            NOTES="Version $VERSION"
+          fi
+          gh release create "$VERSION" "$SLUG.zip" --target "$GITHUB_SHA" --title "$VERSION" --notes "$NOTES"

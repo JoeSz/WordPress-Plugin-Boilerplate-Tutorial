@@ -44,6 +44,7 @@ Generate your personalized plugin: [Plugin Boilerplate Generator](https://wppb.m
 * Register **POST callback**
 * **Export CSV**
 * Add **custom updater** for your plugin with `YahnisElsts - Plugin Update Checker` (https://github.com/YahnisElsts/plugin-update-checker)
+* Or **updates from the GitHub releases** of your plugin, without an update server (private repositories with a token, a GitHub Action creates the releases)
 * Handle AJAX/POST callback (e.g.:)<br />
   * check nonce,
   * insert post and post meta,
@@ -106,6 +107,7 @@ Tutorial files
 * `tutorials/app_option_page_for_plugin_with_options_framework.php`
 * `tutorials/custom_post_types.php`
 * `tutorials/custom_updater_for_plugin.php`
+* `tutorials/github_updater_for_plugin.php` (with `includes/class-plugin-name-github-updater.php`, `includes/class-plugin-name-github-token.php` and the example Action `tutorials/github-release-workflow.yml`)
 * `tutorials/export_csv.php`
 * `tutorials/get_custom_post_type_archive_template_from_plugin.php`
 * `tutorials/handling_POST_request.php`
@@ -213,6 +215,9 @@ If you’re interested in writing any documentation or creating tutorials please
 
 CHANGELOG
 ---------
+
+= 2026-12-10 =
+* Add an alternative to the custom updater: updates from the GitHub releases of the plugin (`tutorials/github_updater_for_plugin.php`, commented block in `plugin-name.php`), GitHub token for private repositories, example GitHub Action that creates the releases. The Plugin Update Checker example stays.
 
 = 2026-11-17 =
 * Use the Exopite Simple Options Framework plugin (`Requires Plugins: exopite-simple-options`) instead of a bundled copy; notice with a link to the framework if it is missing

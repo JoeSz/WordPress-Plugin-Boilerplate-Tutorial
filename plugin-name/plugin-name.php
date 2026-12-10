@@ -143,6 +143,30 @@ if ( is_admin() ) {
 }
 // END CUSTOM UPDATER FOR PLUGIN
 
+/*****************************************
+ * ALTERNATIVE: UPDATES FROM THE GITHUB RELEASES
+ * @tutorial github_updater_for_plugin.php
+ *
+ * No update server needed: the plugin reads the latest release of its GitHub repository
+ * (asset "plugin-name.zip"). Private repositories work with a GitHub token (pencil on the
+ * plugin list, Settings > Exopite Updates or wp-config.php). The GitHub Action in
+ * tutorials/github-release-workflow.yml creates the releases on every push with a new version.
+ *
+ * Use it INSTEAD of the custom updater above: remove that block and the vendor folder,
+ * then uncomment this one and set your repository.
+ */
+// if ( ( is_admin() || ( defined( 'DOING_CRON' ) && DOING_CRON ) ) && ( ! defined( 'PLUGIN_NAME_UPDATE_CHECKER' ) || PLUGIN_NAME_UPDATE_CHECKER ) ) {
+// 	require_once PLUGIN_NAME_BASE_DIR . 'includes/class-plugin-name-github-updater.php';
+// 	$plugin_name_updater = new Plugin_Name_GitHub_Updater(
+// 		__FILE__,
+// 		PLUGIN_NAME_VERSION,
+// 		'your-github-user/your-repository', // CHANGE THIS
+// 		'plugin-name.zip'
+// 	);
+// 	$plugin_name_updater->register();
+// }
+// END ALTERNATIVE: UPDATES FROM THE GITHUB RELEASES
+
 /**
  * The core plugin class that is used to define internationalization,
  * admin-specific hooks, and public-facing site hooks.
