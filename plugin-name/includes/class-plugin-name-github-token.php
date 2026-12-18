@@ -14,8 +14,8 @@ if ( ! defined( 'WPINC' ) ) {
 }
 
 /**
- * One token per plugin (repository), from wp-config.php or entered on the plugin list
- * ("pencil" in the plugin's row) or on "Settings > Exopite Updates"; stored encrypted.
+ * One token per plugin (repository), from wp-config.php or entered on "Settings > Exopite Updates"
+ * (the "GitHub" link in the plugin's meta line on the plugin list leads there); stored encrypted.
  *
  * Order: EXOPITE_GITHUB_TOKENS['owner/repo' or 'plugin-folder'] in wp-config.php, then the saved
  * token of the repository, then EXOPITE_GITHUB_TOKEN (one token for all, wp-config.php).
@@ -41,7 +41,7 @@ class Plugin_Name_GitHub_Token {
 	 * Version of the shared parts. When several Exopite plugins bring different copies, the
 	 * newest one runs the shared page, save handler, notices and forms.
 	 */
-	const VERSION = 4;
+	const VERSION = 5;
 
 	/**
 	 * Check results that need the admin's attention.
@@ -54,6 +54,13 @@ class Plugin_Name_GitHub_Token {
 	const TEXT_DOMAIN = 'plugin-name';
 
 	/**
+	 * Plugin basenames of the updaters registered through this class copy.
+	 *
+	 * @var string[]
+	 */
+	private static $basenames = array();
+
+	/**
 	 * Adds an updater to the shared list and registers the shared parts once.
 	 *
 	 * @param object $updater Updater with get_label(), get_repository(), get_basename(), get_status(), clear_cache().
@@ -64,7 +71,8 @@ class Plugin_Name_GitHub_Token {
 
 		$GLOBALS['exopite_github_updaters'][ $updater->get_repository() ] = $updater;
 
-		add_action( 'after_plugin_row_' . $updater->get_basename(), array( __CLASS__, 'plugin_row' ), 20, 1 );
+		self::$basenames[] = $updater->get_basename();
+		add_filter( 'plugin_row_meta', array( __CLASS__, 'plugin_meta' ), 100, 2 );
 
 		$owner = isset( $GLOBALS['exopite_github_token_shared'] ) ? $GLOBALS['exopite_github_token_shared'] : '';
 		if ( '' !== $owner ) {
@@ -92,6 +100,7 @@ class Plugin_Name_GitHub_Token {
 			array( 'admin_notices', 'admin_notice' ),
 			array( 'admin_notices', 'plugin_list_result' ),
 			array( 'admin_footer-plugins.php', 'plugin_list_forms' ),
+			array( 'admin_enqueue_scripts', 'plugin_list_style' ),
 		);
 		foreach ( $hooks as $hook ) {
 			if ( $add ) {
@@ -275,24 +284,26 @@ class Plugin_Name_GitHub_Token {
 		/* translators: %d: number of plugins. */
 		echo esc_html( sprintf( _n( 'The GitHub update does not work for %d plugin.', 'The GitHub update does not work for %d plugins.', $count, 'plugin-name' ), $count ) ) . ' ';
 		echo '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Details', 'plugin-name' ) . '</a> | ';
-		echo '<a href="' . esc_url( $dismiss ) . '" title="' . esc_attr__( 'The plugin list still shows it in the plugin\'s row.', 'plugin-name' ) . '">' . esc_html__( 'Do not show again', 'plugin-name' ) . '</a></p></div>';
+		echo '<a href="' . esc_url( $dismiss ) . '" title="' . esc_attr__( 'The plugin list still shows it next to the plugin.', 'plugin-name' ) . '">' . esc_html__( 'Do not show again', 'plugin-name' ) . '</a></p></div>';
 	}
 
 	/**
-	 * Row under the plugin on the plugin list: where the updates come from, the token state and the
-	 * "pencil" to enter a token. The form fields belong to a form printed in the footer (the plugin
-	 * list is a form itself, forms can not be nested).
+	 * Plugin list, meta line of the plugin ("Version | By | Details | ..."): a small "GitHub" link
+	 * when the updates use a token or the last check failed (red). The tooltip tells the state, the
+	 * link opens the token on Settings > Exopite Updates. Public repositories that work: nothing.
 	 *
+	 * @param array  $meta     Meta items.
 	 * @param string $basename Plugin basename.
+	 * @return array
 	 */
-	public static function plugin_row( $basename ) {
-		if ( ! current_user_can( 'manage_options' ) ) {
-			return;
+	public static function plugin_meta( $meta, $basename ) {
+		if ( ! in_array( $basename, self::$basenames, true ) || ! current_user_can( 'manage_options' ) ) {
+			return $meta;
 		}
 
 		$updater = self::updater_by_basename( $basename );
 		if ( ! $updater ) {
-			return;
+			return $meta;
 		}
 
 		$repository = $updater->get_repository();
@@ -300,40 +311,31 @@ class Plugin_Name_GitHub_Token {
 		$status     = $updater->get_status();
 		$problem    = self::has_problem( $updater );
 
-		// Public repository that works: nothing to say.
 		if ( '' === $source && ! $problem ) {
-			return;
+			return $meta;
 		}
 
-		$form_id = 'exopite-github-form-' . md5( $repository );
-		$columns = isset( $GLOBALS['wp_list_table'] ) && is_object( $GLOBALS['wp_list_table'] ) ? $GLOBALS['wp_list_table']->get_column_count() : 4;
-		$details = $repository . ': ' . self::status_text( $status );
+		$tip    = self::row_text( $source, $status, $problem ) . ' ' . $repository . ': ' . self::status_text( $status );
+		$class  = 'exopite-github-meta' . ( $problem ? ' exopite-github-meta--problem' : '' );
+		$url    = admin_url( 'options-general.php?page=' . self::PAGE ) . '#exopite-github-' . md5( $repository );
+		$meta[] = '<a href="' . esc_url( $url ) . '" class="' . esc_attr( $class ) . '" title="' . esc_attr( $tip ) . '">GitHub</a>';
 
-		// Neutral box (no error color): one short line, the details in the tooltip of the "i".
-		echo '<tr class="plugin-update-tr active exopite-github-row"><td colspan="' . (int) $columns . '" class="plugin-update colspanchange">';
-		echo '<div class="notice inline notice-alt"><p>';
-		if ( $problem ) {
-			echo '<span class="dashicons dashicons-warning" aria-hidden="true"></span> ';
-		}
-		echo esc_html( self::row_text( $source, $status, $problem ) ) . ' ';
-		echo '<span class="dashicons dashicons-info-outline" role="img" title="' . esc_attr( $details ) . '" aria-label="' . esc_attr( $details ) . '"></span>';
-
-		if ( 'constant' === $source || 'constant_all' === $source ) {
-			echo ' ' . esc_html__( '(token from wp-config.php)', 'plugin-name' ) . '</p></div></td></tr>';
-			return;
-		}
-
-		echo '</p><details class="exopite-github-edit"><summary title="' . esc_attr__( 'Enter the token', 'plugin-name' ) . '"><span class="dashicons dashicons-edit" aria-hidden="true"></span> ' . esc_html__( 'Token', 'plugin-name' ) . '</summary><p>';
-		echo '<input type="password" class="regular-text" name="exopite_github_token" form="' . esc_attr( $form_id ) . '" autocomplete="off" placeholder="github_pat_..." aria-label="' . esc_attr__( 'GitHub token', 'plugin-name' ) . '"> ';
-		if ( 'saved' === $source ) {
-			echo '<label><input type="checkbox" name="exopite_github_token_delete" value="1" form="' . esc_attr( $form_id ) . '"> ' . esc_html__( 'Delete', 'plugin-name' ) . '</label> ';
-		}
-		echo '<button type="submit" class="button button-primary" form="' . esc_attr( $form_id ) . '">' . esc_html__( 'Save', 'plugin-name' ) . '</button>';
-		echo '</p><p class="description">' . esc_html__( 'Fine-grained token, "Contents: Read-only", for this repository. Stored encrypted, never shown again.', 'plugin-name' ) . '</p></details></div></td></tr>';
+		return $meta;
 	}
 
 	/**
-	 * The forms of the plugin list rows (footer of plugins.php).
+	 * Plugin list: color of the "GitHub" meta link when the update check fails.
+	 *
+	 * @param string $hook_suffix Admin page.
+	 */
+	public static function plugin_list_style( $hook_suffix ) {
+		if ( 'plugins.php' === $hook_suffix ) {
+			wp_add_inline_style( 'common', '.plugins .exopite-github-meta--problem{color:#b32d2e}' );
+		}
+	}
+
+	/**
+	 * The forms of the plugin list rows of older class copies (footer of plugins.php).
 	 */
 	public static function plugin_list_forms() {
 		if ( ! current_user_can( 'manage_options' ) ) {
@@ -361,14 +363,14 @@ class Plugin_Name_GitHub_Token {
 		echo '<div class="wrap"><h1>' . esc_html__( 'Exopite Updates', 'plugin-name' ) . '</h1>';
 		self::result_notice();
 
-		echo '<p>' . esc_html__( 'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here or with the pencil on the plugin list. Tokens are stored encrypted, never shown again and only sent to api.github.com.', 'plugin-name' ) . '</p>';
+		echo '<p>' . esc_html__( 'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here. Tokens are stored encrypted, never shown again and only sent to api.github.com.', 'plugin-name' ) . '</p>';
 		echo '<p class="description">' . esc_html__( 'In wp-config.php (wins over a saved token):', 'plugin-name' ) . ' <code>define( \'EXOPITE_GITHUB_TOKENS\', array( \'owner/repository\' =&gt; \'...\' ) );</code> ' . esc_html__( 'or one token for all:', 'plugin-name' ) . ' <code>define( \'EXOPITE_GITHUB_TOKEN\', \'...\' );</code></p>';
 
 		echo '<table class="widefat striped"><thead><tr><th>' . esc_html__( 'Plugin', 'plugin-name' ) . '</th><th>' . esc_html__( 'Repository', 'plugin-name' ) . '</th><th>' . esc_html__( 'Last check', 'plugin-name' ) . '</th><th>' . esc_html__( 'Token', 'plugin-name' ) . '</th></tr></thead><tbody>';
 		foreach ( self::updaters() as $repository => $updater ) {
 			$source = self::source( $repository, dirname( $updater->get_basename() ) );
 
-			echo '<tr><td>' . esc_html( $updater->get_label() ) . '</td><td><code>' . esc_html( $repository ) . '</code></td><td>' . esc_html( self::status_text( $updater->get_status() ) ) . '</td><td>';
+			echo '<tr id="' . esc_attr( 'exopite-github-' . md5( $repository ) ) . '"><td>' . esc_html( $updater->get_label() ) . '</td><td><code>' . esc_html( $repository ) . '</code></td><td>' . esc_html( self::status_text( $updater->get_status() ) ) . '</td><td>';
 			if ( 'constant' === $source || 'constant_all' === $source ) {
 				echo esc_html__( 'set in wp-config.php', 'plugin-name' );
 			} else {
@@ -662,16 +664,13 @@ class Plugin_Name_GitHub_Token {
 				'Sorry, you are not allowed to manage options for this site.' => 'Sie dürfen die Einstellungen dieser Website nicht verwalten.',
 				'The GitHub update does not work for %d plugin.'     => array( 'Das GitHub-Update funktioniert bei %d Plugin nicht.', 'Das GitHub-Update funktioniert bei %d Plugins nicht.' ),
 				'Details'                                            => 'Details',
-				'The plugin list still shows it in the plugin\'s row.' => 'Die Pluginliste zeigt es weiterhin in der Zeile des Plugins.',
+				'The plugin list still shows it next to the plugin.' => 'Die Pluginliste zeigt es weiterhin beim Plugin.',
 				'Do not show again'                                  => 'Nicht mehr anzeigen',
-				'(token from wp-config.php)'                         => '(Token aus wp-config.php)',
-				'Enter the token'                                    => 'Token eingeben',
 				'Token'                                              => 'Token',
 				'GitHub token'                                       => 'GitHub-Token',
 				'Delete'                                             => 'Löschen',
 				'Save'                                               => 'Speichern',
-				'Fine-grained token, "Contents: Read-only", for this repository. Stored encrypted, never shown again.' => 'Fine-grained Token mit "Contents: Read-only" für dieses Repository. Wird verschlüsselt gespeichert und nie wieder angezeigt.',
-				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here or with the pencil on the plugin list. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Die Exopite-Plugins werden aus den Releases ihrer GitHub-Repositories aktualisiert. Öffentliche Repositories brauchen nichts. Ein privates Repository braucht einen GitHub-Token (fine-grained, "Contents: Read-only"), einzugeben hier oder mit dem Stift in der Pluginliste. Tokens werden verschlüsselt gespeichert, nie wieder angezeigt und nur an api.github.com gesendet.',
+				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Die Exopite-Plugins werden aus den Releases ihrer GitHub-Repositories aktualisiert. Öffentliche Repositories brauchen nichts. Ein privates Repository braucht einen GitHub-Token (fine-grained, "Contents: Read-only"), der hier eingegeben wird. Tokens werden verschlüsselt gespeichert, nie wieder angezeigt und nur an api.github.com gesendet.',
 				'In wp-config.php (wins over a saved token):'        => 'In der wp-config.php (hat Vorrang vor einem gespeicherten Token):',
 				'or one token for all:'                              => 'oder ein Token für alle:',
 				'Plugin'                                             => 'Plugin',
@@ -704,16 +703,13 @@ class Plugin_Name_GitHub_Token {
 				'Sorry, you are not allowed to manage options for this site.' => 'Nincs jogosultság a webhely beállításainak kezeléséhez.',
 				'The GitHub update does not work for %d plugin.'     => array( 'A GitHub-frissítés %d pluginnál nem működik.', 'A GitHub-frissítés %d pluginnál nem működik.' ),
 				'Details'                                            => 'Részletek',
-				'The plugin list still shows it in the plugin\'s row.' => 'A pluginlista továbbra is mutatja a plugin sorában.',
+				'The plugin list still shows it next to the plugin.' => 'A pluginlista továbbra is jelzi a pluginnál.',
 				'Do not show again'                                  => 'Ne jelenjen meg többet',
-				'(token from wp-config.php)'                         => '(token a wp-config.php-ból)',
-				'Enter the token'                                    => 'Token megadása',
 				'Token'                                              => 'Token',
 				'GitHub token'                                       => 'GitHub-token',
 				'Delete'                                             => 'Törlés',
 				'Save'                                               => 'Mentés',
-				'Fine-grained token, "Contents: Read-only", for this repository. Stored encrypted, never shown again.' => 'Fine-grained token "Contents: Read-only" joggal ehhez a repóhoz. Titkosítva tárolódik, többé nem jelenik meg.',
-				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here or with the pencil on the plugin list. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Az Exopite pluginok a GitHub-repóik release-eiből frissülnek. A nyilvános repóknak nem kell semmi. Egy privát repóhoz GitHub-token kell (fine-grained, "Contents: Read-only"), ez itt vagy a pluginlistában a ceruzával adható meg. A tokenek titkosítva tárolódnak, többé nem jelennek meg, és csak az api.github.com kapja meg őket.',
+				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Az Exopite pluginok a GitHub-repóik release-eiből frissülnek. A nyilvános repóknak nem kell semmi. Egy privát repóhoz GitHub-token kell (fine-grained, "Contents: Read-only"), ez itt adható meg. A tokenek titkosítva tárolódnak, többé nem jelennek meg, és csak az api.github.com kapja meg őket.',
 				'In wp-config.php (wins over a saved token):'        => 'A wp-config.php-ban (elsőbbséget élvez a mentett tokennel szemben):',
 				'or one token for all:'                              => 'vagy egy token mindegyikhez:',
 				'Plugin'                                             => 'Plugin',
