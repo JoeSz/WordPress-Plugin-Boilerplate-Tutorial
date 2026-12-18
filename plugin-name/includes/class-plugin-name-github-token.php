@@ -41,7 +41,7 @@ class Plugin_Name_GitHub_Token {
 	 * Version of the shared parts. When several Exopite plugins bring different copies, the
 	 * newest one runs the shared page, save handler, notices and forms.
 	 */
-	const VERSION = 2;
+	const VERSION = 3;
 
 	/**
 	 * Check results that need the admin's attention.
@@ -238,7 +238,8 @@ class Plugin_Name_GitHub_Token {
 	}
 
 	/**
-	 * Notice on the dashboard, the plugin list and the update page if a token does not work.
+	 * Short notice on the plugin list and the update page if a token does not work (not on the
+	 * dashboard: the details are in the plugin's row and on "Settings > Exopite Updates").
 	 */
 	public static function admin_notice() {
 		if ( ! current_user_can( 'manage_options' ) || get_user_meta( get_current_user_id(), self::DISMISS_META, true ) ) {
@@ -246,27 +247,27 @@ class Plugin_Name_GitHub_Token {
 		}
 
 		$screen = function_exists( 'get_current_screen' ) ? get_current_screen() : null;
-		if ( ! $screen || ! in_array( $screen->id, array( 'dashboard', 'plugins', 'update-core', 'dashboard-network', 'plugins-network', 'update-core-network' ), true ) ) {
+		if ( ! $screen || ! in_array( $screen->id, array( 'plugins', 'update-core', 'plugins-network', 'update-core-network' ), true ) ) {
 			return;
 		}
 
-		$names = array();
+		$count = 0;
 		foreach ( self::updaters() as $updater ) {
 			if ( self::has_problem( $updater ) ) {
-				$names[] = $updater->get_label();
+				++$count;
 			}
 		}
-		if ( empty( $names ) ) {
+		if ( 0 === $count ) {
 			return;
 		}
 
 		$dismiss = wp_nonce_url( admin_url( 'admin-post.php?action=' . self::DISMISS ), self::DISMISS );
 
-		echo '<div class="notice notice-error"><p><strong>' . esc_html__( 'Exopite updates:', 'plugin-name' ) . '</strong> ';
-		/* translators: %s: plugin names. */
-		echo esc_html( sprintf( __( 'the GitHub token is missing or does not work (expired, wrong or without access) for: %s.', 'plugin-name' ), implode( ', ', $names ) ) ) . ' ';
-		echo '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Check the tokens', 'plugin-name' ) . '</a> | ';
-		echo '<a href="' . esc_url( $dismiss ) . '">' . esc_html__( 'Do not show again (the plugin list still shows it)', 'plugin-name' ) . '</a></p></div>';
+		echo '<div class="notice notice-warning"><p>';
+		/* translators: %d: number of plugins. */
+		echo esc_html( sprintf( _n( 'The GitHub update does not work for %d plugin.', 'The GitHub update does not work for %d plugins.', $count, 'plugin-name' ), $count ) ) . ' ';
+		echo '<a href="' . esc_url( admin_url( 'options-general.php?page=' . self::PAGE ) ) . '">' . esc_html__( 'Details', 'plugin-name' ) . '</a> | ';
+		echo '<a href="' . esc_url( $dismiss ) . '" title="' . esc_attr__( 'The plugin list still shows it in the plugin\'s row.', 'plugin-name' ) . '">' . esc_html__( 'Do not show again', 'plugin-name' ) . '</a></p></div>';
 	}
 
 	/**
@@ -298,12 +299,16 @@ class Plugin_Name_GitHub_Token {
 
 		$form_id = 'exopite-github-form-' . md5( $repository );
 		$columns = isset( $GLOBALS['wp_list_table'] ) && is_object( $GLOBALS['wp_list_table'] ) ? $GLOBALS['wp_list_table']->get_column_count() : 4;
+		$details = $repository . ': ' . self::status_text( $status );
 
+		// Neutral box (no error color): one short line, the details in the tooltip of the "i".
 		echo '<tr class="plugin-update-tr active exopite-github-row"><td colspan="' . (int) $columns . '" class="plugin-update colspanchange">';
-		echo '<div class="notice inline notice-alt ' . ( $problem ? 'notice-error' : 'notice-info' ) . '"><p>';
-		/* translators: %s: GitHub repository. */
-		echo esc_html( sprintf( __( 'Updates from GitHub (%s).', 'plugin-name' ), $repository ) ) . ' ';
-		echo esc_html( self::row_text( $source, $status, $problem ) );
+		echo '<div class="notice inline notice-alt"><p>';
+		if ( $problem ) {
+			echo '<span class="dashicons dashicons-warning" aria-hidden="true"></span> ';
+		}
+		echo esc_html( self::row_text( $source, $status, $problem ) ) . ' ';
+		echo '<span class="dashicons dashicons-info-outline" role="img" title="' . esc_attr( $details ) . '" aria-label="' . esc_attr( $details ) . '"></span>';
 
 		if ( 'constant' === $source || 'constant_all' === $source ) {
 			echo ' ' . esc_html__( '(token from wp-config.php)', 'plugin-name' ) . '</p></div></td></tr>';
@@ -410,7 +415,7 @@ class Plugin_Name_GitHub_Token {
 	}
 
 	/**
-	 * Text of the plugin list row.
+	 * Short text of the plugin list row (repository, result and time are in the tooltip).
 	 *
 	 * @param string $source  Token source.
 	 * @param array  $status  Last check.
@@ -420,14 +425,14 @@ class Plugin_Name_GitHub_Token {
 	private static function row_text( $source, $status, $problem ) {
 		if ( $problem ) {
 			return '' === $source
-				? __( 'Private repository: a token is needed.', 'plugin-name' ) . ' ' . self::status_text( $status )
-				: __( 'The token does not work:', 'plugin-name' ) . ' ' . self::status_text( $status );
+				? __( 'GitHub update: this private repository needs a token.', 'plugin-name' )
+				: __( 'GitHub update: the token is not accepted.', 'plugin-name' );
 		}
 		if ( empty( $status['code'] ) ) {
-			return __( 'Private repository with token, not checked yet.', 'plugin-name' );
+			return __( 'GitHub update with token, not checked yet.', 'plugin-name' );
 		}
 
-		return __( 'Private repository with token:', 'plugin-name' ) . ' ' . self::status_text( $status );
+		return __( 'GitHub update with token.', 'plugin-name' );
 	}
 
 	/**
