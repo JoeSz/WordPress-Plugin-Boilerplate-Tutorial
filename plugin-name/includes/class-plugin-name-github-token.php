@@ -41,7 +41,7 @@ class Plugin_Name_GitHub_Token {
 	 * Version of the shared parts. When several Exopite plugins bring different copies, the
 	 * newest one runs the shared page, save handler, notices and forms.
 	 */
-	const VERSION = 3;
+	const VERSION = 4;
 
 	/**
 	 * Check results that need the admin's attention.
@@ -49,11 +49,19 @@ class Plugin_Name_GitHub_Token {
 	const PROBLEMS = array( 'bad_token', 'forbidden', 'not_found' );
 
 	/**
+	 * Text domain of the texts of this class and of the updater.
+	 */
+	const TEXT_DOMAIN = 'plugin-name';
+
+	/**
 	 * Adds an updater to the shared list and registers the shared parts once.
 	 *
 	 * @param object $updater Updater with get_label(), get_repository(), get_basename(), get_status(), clear_cache().
 	 */
 	public static function register( $updater ) {
+		add_filter( 'gettext_' . self::TEXT_DOMAIN, array( __CLASS__, 'translate_text' ), 10, 2 );
+		add_filter( 'ngettext_' . self::TEXT_DOMAIN, array( __CLASS__, 'translate_plural' ), 10, 4 );
+
 		$GLOBALS['exopite_github_updaters'][ $updater->get_repository() ] = $updater;
 
 		add_action( 'after_plugin_row_' . $updater->get_basename(), array( __CLASS__, 'plugin_row' ), 20, 1 );
@@ -594,5 +602,149 @@ class Plugin_Name_GitHub_Token {
 		$token = openssl_decrypt( substr( $raw, 28 ), self::CIPHER, self::key(), OPENSSL_RAW_DATA, substr( $raw, 0, 12 ), substr( $raw, 12, 16 ) );
 
 		return ( false === $token ) ? '' : $token;
+	}
+
+	/**
+	 * Gettext filter: German / Hungarian text when the plugin's own language files have none.
+	 *
+	 * @param string $translation Translated text.
+	 * @param string $text        Original text.
+	 * @return string
+	 */
+	public static function translate_text( $translation, $text ) {
+		if ( $translation !== $text ) {
+			return $translation;
+		}
+		$texts = self::translations();
+
+		return ( isset( $texts[ $text ] ) && is_string( $texts[ $text ] ) ) ? $texts[ $text ] : $translation;
+	}
+
+	/**
+	 * Ngettext filter: plural forms, like translate_text().
+	 *
+	 * @param string $translation Translated text.
+	 * @param string $single      Singular.
+	 * @param string $plural      Plural.
+	 * @param int    $number      Number.
+	 * @return string
+	 */
+	public static function translate_plural( $translation, $single, $plural, $number ) {
+		if ( $translation !== $single && $translation !== $plural ) {
+			return $translation;
+		}
+		$texts = self::translations();
+		if ( ! isset( $texts[ $single ] ) || ! is_array( $texts[ $single ] ) ) {
+			return $translation;
+		}
+
+		return 1 === (int) $number ? $texts[ $single ][0] : $texts[ $single ][1];
+	}
+
+	/**
+	 * Built-in translations of the token and updater texts (de_*, hu_*), so every plugin shows
+	 * them without its own language files.
+	 *
+	 * @return array Original text => translation (plural: array of the two forms).
+	 */
+	private static function translations() {
+		static $cache = array();
+
+		$locale = function_exists( 'determine_locale' ) ? determine_locale() : get_locale();
+		$lang   = strtolower( substr( (string) $locale, 0, 2 ) );
+		if ( isset( $cache[ $lang ] ) ) {
+			return $cache[ $lang ];
+		}
+
+		$all = array(
+			'de' => array(
+				'Exopite Updates'                                    => 'Exopite-Updates',
+				'Sorry, you are not allowed to manage options for this site.' => 'Sie dürfen die Einstellungen dieser Website nicht verwalten.',
+				'The GitHub update does not work for %d plugin.'     => array( 'Das GitHub-Update funktioniert bei %d Plugin nicht.', 'Das GitHub-Update funktioniert bei %d Plugins nicht.' ),
+				'Details'                                            => 'Details',
+				'The plugin list still shows it in the plugin\'s row.' => 'Die Pluginliste zeigt es weiterhin in der Zeile des Plugins.',
+				'Do not show again'                                  => 'Nicht mehr anzeigen',
+				'(token from wp-config.php)'                         => '(Token aus wp-config.php)',
+				'Enter the token'                                    => 'Token eingeben',
+				'Token'                                              => 'Token',
+				'GitHub token'                                       => 'GitHub-Token',
+				'Delete'                                             => 'Löschen',
+				'Save'                                               => 'Speichern',
+				'Fine-grained token, "Contents: Read-only", for this repository. Stored encrypted, never shown again.' => 'Fine-grained Token mit "Contents: Read-only" für dieses Repository. Wird verschlüsselt gespeichert und nie wieder angezeigt.',
+				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here or with the pencil on the plugin list. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Die Exopite-Plugins werden aus den Releases ihrer GitHub-Repositories aktualisiert. Öffentliche Repositories brauchen nichts. Ein privates Repository braucht einen GitHub-Token (fine-grained, "Contents: Read-only"), einzugeben hier oder mit dem Stift in der Pluginliste. Tokens werden verschlüsselt gespeichert, nie wieder angezeigt und nur an api.github.com gesendet.',
+				'In wp-config.php (wins over a saved token):'        => 'In der wp-config.php (hat Vorrang vor einem gespeicherten Token):',
+				'or one token for all:'                              => 'oder ein Token für alle:',
+				'Plugin'                                             => 'Plugin',
+				'Repository'                                         => 'Repository',
+				'Last check'                                         => 'Letzte Prüfung',
+				'set in wp-config.php'                               => 'in wp-config.php gesetzt',
+				'saved (enter a new one to replace it)'              => 'gespeichert (zum Ersetzen einen neuen eingeben)',
+				'You hid the notice about tokens that do not work; the plugin list still shows them.' => 'Der Hinweis zu nicht funktionierenden Tokens ist ausgeblendet; die Pluginliste zeigt sie weiterhin.',
+				'The token was saved. The plugin asks GitHub again at the next update check.' => 'Der Token wurde gespeichert. Das Plugin fragt GitHub bei der nächsten Update-Prüfung erneut.',
+				'The token was deleted.'                             => 'Der Token wurde gelöscht.',
+				'Nothing changed.'                                   => 'Nichts geändert.',
+				'Unknown repository, nothing was saved.'             => 'Unbekanntes Repository, nichts gespeichert.',
+				'This is not a GitHub token (letters, digits and "_" only). Nothing was saved.' => 'Das ist kein GitHub-Token (nur Buchstaben, Ziffern und "_"). Nichts gespeichert.',
+				'The PHP extension OpenSSL is missing, the token can not be stored encrypted. Use wp-config.php instead.' => 'Die PHP-Erweiterung OpenSSL fehlt, der Token kann nicht verschlüsselt gespeichert werden. Bitte stattdessen wp-config.php verwenden.',
+				'GitHub update: this private repository needs a token.' => 'GitHub-Update: Für dieses private Repository fehlt ein Token.',
+				'GitHub update: the token is not accepted.'          => 'GitHub-Update: Token wird nicht akzeptiert.',
+				'GitHub update with token, not checked yet.'         => 'GitHub-Update mit Token, noch nicht geprüft.',
+				'GitHub update with token.'                          => 'GitHub-Update mit Token.',
+				'not checked yet'                                    => 'noch nicht geprüft',
+				'OK'                                                 => 'OK',
+				'no release with the zip file yet'                   => 'noch kein Release mit ZIP-Datei',
+				'not found: private repository without (working) token, or no release yet' => 'nicht gefunden: privates Repository ohne (funktionierenden) Token oder noch kein Release',
+				'the token is wrong or expired'                      => 'der Token ist falsch oder abgelaufen',
+				'no access (token without this repository, or GitHub limit reached)' => 'kein Zugriff (Token ohne dieses Repository oder GitHub-Limit erreicht)',
+				'GitHub did not answer'                              => 'GitHub hat nicht geantwortet',
+				'The release file could not be downloaded from GitHub (check the token under Settings > Exopite Updates).' => 'Die Release-Datei konnte nicht von GitHub geladen werden (Token unter Einstellungen > Exopite-Updates prüfen).',
+			),
+			'hu' => array(
+				'Exopite Updates'                                    => 'Exopite frissítések',
+				'Sorry, you are not allowed to manage options for this site.' => 'Nincs jogosultság a webhely beállításainak kezeléséhez.',
+				'The GitHub update does not work for %d plugin.'     => array( 'A GitHub-frissítés %d pluginnál nem működik.', 'A GitHub-frissítés %d pluginnál nem működik.' ),
+				'Details'                                            => 'Részletek',
+				'The plugin list still shows it in the plugin\'s row.' => 'A pluginlista továbbra is mutatja a plugin sorában.',
+				'Do not show again'                                  => 'Ne jelenjen meg többet',
+				'(token from wp-config.php)'                         => '(token a wp-config.php-ból)',
+				'Enter the token'                                    => 'Token megadása',
+				'Token'                                              => 'Token',
+				'GitHub token'                                       => 'GitHub-token',
+				'Delete'                                             => 'Törlés',
+				'Save'                                               => 'Mentés',
+				'Fine-grained token, "Contents: Read-only", for this repository. Stored encrypted, never shown again.' => 'Fine-grained token "Contents: Read-only" joggal ehhez a repóhoz. Titkosítva tárolódik, többé nem jelenik meg.',
+				'The Exopite plugins update from the releases of their GitHub repositories. Public repositories need nothing. A private repository needs a GitHub token (fine-grained, "Contents: Read-only"), entered here or with the pencil on the plugin list. Tokens are stored encrypted, never shown again and only sent to api.github.com.' => 'Az Exopite pluginok a GitHub-repóik release-eiből frissülnek. A nyilvános repóknak nem kell semmi. Egy privát repóhoz GitHub-token kell (fine-grained, "Contents: Read-only"), ez itt vagy a pluginlistában a ceruzával adható meg. A tokenek titkosítva tárolódnak, többé nem jelennek meg, és csak az api.github.com kapja meg őket.',
+				'In wp-config.php (wins over a saved token):'        => 'A wp-config.php-ban (elsőbbséget élvez a mentett tokennel szemben):',
+				'or one token for all:'                              => 'vagy egy token mindegyikhez:',
+				'Plugin'                                             => 'Plugin',
+				'Repository'                                         => 'Repó',
+				'Last check'                                         => 'Utolsó ellenőrzés',
+				'set in wp-config.php'                               => 'a wp-config.php-ban megadva',
+				'saved (enter a new one to replace it)'              => 'mentve (cseréhez új token megadása)',
+				'You hid the notice about tokens that do not work; the plugin list still shows them.' => 'A nem működő tokenekről szóló értesítés el van rejtve; a pluginlista továbbra is mutatja őket.',
+				'The token was saved. The plugin asks GitHub again at the next update check.' => 'A token mentve. A plugin a következő frissítés-ellenőrzéskor újra megkérdezi a GitHubot.',
+				'The token was deleted.'                             => 'A token törölve.',
+				'Nothing changed.'                                   => 'Nem változott semmi.',
+				'Unknown repository, nothing was saved.'             => 'Ismeretlen repó, semmi sem lett mentve.',
+				'This is not a GitHub token (letters, digits and "_" only). Nothing was saved.' => 'Ez nem GitHub-token (csak betűk, számjegyek és "_"). Semmi sem lett mentve.',
+				'The PHP extension OpenSSL is missing, the token can not be stored encrypted. Use wp-config.php instead.' => 'Hiányzik az OpenSSL PHP-bővítmény, a token nem tárolható titkosítva. Helyette a wp-config.php használható.',
+				'GitHub update: this private repository needs a token.' => 'GitHub-frissítés: ehhez a privát repóhoz token kell.',
+				'GitHub update: the token is not accepted.'          => 'GitHub-frissítés: a tokent nem fogadja el.',
+				'GitHub update with token, not checked yet.'         => 'GitHub-frissítés tokennel, még nincs ellenőrizve.',
+				'GitHub update with token.'                          => 'GitHub-frissítés tokennel.',
+				'not checked yet'                                    => 'még nincs ellenőrizve',
+				'OK'                                                 => 'OK',
+				'no release with the zip file yet'                   => 'még nincs release zip fájllal',
+				'not found: private repository without (working) token, or no release yet' => 'nem található: privát repó (működő) token nélkül, vagy még nincs release',
+				'the token is wrong or expired'                      => 'a token hibás vagy lejárt',
+				'no access (token without this repository, or GitHub limit reached)' => 'nincs hozzáférés (a token nem látja ezt a repót, vagy elérte a GitHub-limitet)',
+				'GitHub did not answer'                              => 'a GitHub nem válaszolt',
+				'The release file could not be downloaded from GitHub (check the token under Settings > Exopite Updates).' => 'A release fájlt nem sikerült letölteni a GitHubról (a token a Beállítások > Exopite frissítések alatt ellenőrizhető).',
+			),
+		);
+
+		$cache[ $lang ] = isset( $all[ $lang ] ) ? $all[ $lang ] : array();
+
+		return $cache[ $lang ];
 	}
 }
