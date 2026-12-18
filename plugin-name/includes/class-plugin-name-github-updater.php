@@ -274,13 +274,7 @@ class Plugin_Name_GitHub_Updater {
 			return $cached;
 		}
 
-		$response = wp_remote_get(
-			'https://api.github.com/repos/' . $this->repository . '/releases/latest',
-			array(
-				'timeout' => 10,
-				'headers' => $this->api_headers( 'application/vnd.github+json' ),
-			)
-		);
+		$response = $this->api_get( 'https://api.github.com/repos/' . $this->repository . '/releases/latest' );
 
 		$code    = (int) wp_remote_retrieve_response_code( $response );
 		$release = ( 200 === $code ) ? $this->parse_release( json_decode( wp_remote_retrieve_body( $response ), true ) ) : array();
@@ -309,19 +303,43 @@ class Plugin_Name_GitHub_Updater {
 	}
 
 	/**
+	 * GET request to the GitHub API with the token. WordPress' HTTP library would
+	 * send the Authorization header on to whatever host a redirect names, so
+	 * redirects are followed here, and only to api.github.com (a renamed
+	 * repository answers with one).
+	 *
+	 * @param string $url API address.
+	 * @return array|WP_Error Response of the last request.
+	 */
+	private function api_get( string $url ) {
+		$response = new WP_Error( 'exopite_github_redirects', 'Too many redirects.' );
+		for ( $hop = 0; $hop <= 3; $hop++ ) {
+			$response = wp_remote_get(
+				$url,
+				array(
+					'timeout'     => 10,
+					'redirection' => 0,
+					'headers'     => $this->api_headers( 'application/vnd.github+json' ),
+				)
+			);
+			$code     = (int) wp_remote_retrieve_response_code( $response );
+			$location = wp_remote_retrieve_header( $response, 'location' );
+			if ( ! in_array( $code, array( 301, 302, 307, 308 ), true ) || ! is_string( $location ) || 0 !== strpos( $location, 'https://api.github.com/' ) ) {
+				return $response;
+			}
+			$url = $location;
+		}
+		return $response;
+	}
+
+	/**
 	 * "Latest release" answered 404: no release yet, or the repository can not be seen (private
 	 * without token, or the token has no access). One more request tells them apart.
 	 *
 	 * @return string no_release, not_found (no token) or forbidden (token without access).
 	 */
 	private function status_for_missing_release() {
-		$response = wp_remote_get(
-			'https://api.github.com/repos/' . $this->repository,
-			array(
-				'timeout' => 10,
-				'headers' => $this->api_headers( 'application/vnd.github+json' ),
-			)
-		);
+		$response = $this->api_get( 'https://api.github.com/repos/' . $this->repository );
 
 		if ( 200 === (int) wp_remote_retrieve_response_code( $response ) ) {
 			return 'no_release';
